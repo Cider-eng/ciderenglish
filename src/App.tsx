@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Volume2, Award, CheckCircle2, ArrowRight } from 'lucide-react';
+import { BookOpen, Volume2, Award, CheckCircle2, ArrowRight, Lock } from 'lucide-react';
 import { EPISODES } from './data/episodesData';
 import { AppTab, DepositPledge, Sentence, UserState } from './types/app';
 import {
@@ -244,6 +244,8 @@ export default function App() {
     (s) => userState.sentenceProgress[s.id]?.step3Awarded
   ).length;
 
+  const canEnterShadowing = userState.ipaMastered || sessionTestTaken;
+
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#1F1D1A] flex flex-col">
       <OfflineIndicator />
@@ -256,7 +258,7 @@ export default function App() {
             onClick={() => setActiveTab('learn')}
             className="text-base font-bold tracking-tight text-[#1F1D1A] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            소리영어 섀도잉
+            Cider English
           </button>
 
           {/* Desktop Inline Navigation */}
@@ -338,25 +340,37 @@ export default function App() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setLearnStage('shadowing')}
-                      className={`whitespace-nowrap shrink-0 cursor-pointer ${
-                        learnStage === 'shadowing'
-                          ? 'font-bold text-[#B8621B]'
-                          : 'hover:text-[#1F1D1A]'
+                      disabled={!canEnterShadowing}
+                      onClick={() => {
+                        if (canEnterShadowing) setLearnStage('shadowing');
+                      }}
+                      className={`whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                        !canEnterShadowing
+                          ? 'text-[#B0A89C] cursor-not-allowed'
+                          : learnStage === 'shadowing'
+                          ? 'font-bold text-[#B8621B] cursor-pointer'
+                          : 'hover:text-[#1F1D1A] cursor-pointer'
                       }`}
                     >
+                      {!canEnterShadowing && <Lock className="w-3 h-3" />}
                       {userState.ipaMastered ? '1. 새 영상 5문장' : '2. 새 영상 5문장'}
                     </button>
                     <span aria-hidden="true">·</span>
                     <button
                       type="button"
-                      onClick={() => setLearnStage('review')}
-                      className={`whitespace-nowrap shrink-0 cursor-pointer ${
-                        learnStage === 'review'
-                          ? 'font-bold text-[#B8621B]'
-                          : 'hover:text-[#1F1D1A]'
+                      disabled={!canEnterShadowing}
+                      onClick={() => {
+                        if (canEnterShadowing) setLearnStage('review');
+                      }}
+                      className={`whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                        !canEnterShadowing
+                          ? 'text-[#B0A89C] cursor-not-allowed'
+                          : learnStage === 'review'
+                          ? 'font-bold text-[#B8621B] cursor-pointer'
+                          : 'hover:text-[#1F1D1A] cursor-pointer'
                       }`}
                     >
+                      {!canEnterShadowing && <Lock className="w-3 h-3" />}
                       {userState.ipaMastered
                         ? `2. 복습 (${dueReviews.length})`
                         : `3. 복습 (${dueReviews.length})`}
@@ -435,7 +449,7 @@ export default function App() {
                 onCompleteTest={handleCompleteIpaTest}
                 onStartShadowing={() => {
                   setActiveTab('learn');
-                  setLearnStage('shadowing');
+                  setLearnStage(canEnterShadowing ? 'shadowing' : 'ipa-gate');
                 }}
               />
             )}
@@ -474,7 +488,9 @@ export default function App() {
                     <div className="text-xs text-[#5C564D] mt-0.5">
                       {userState.ipaMastered
                         ? '마스터 완료 (3/3회 통과)'
-                        : `${userState.ipaPassCount}/3회 통과 · 바로 학습 시작 가능`}
+                        : sessionTestTaken
+                        ? `${userState.ipaPassCount}/3회 통과 · 오늘 관문 테스트 완료`
+                        : `${userState.ipaPassCount}/3회 통과 · 5문제 테스트 먼저 풀기`}
                     </div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-[#847C70]" />
@@ -482,42 +498,66 @@ export default function App() {
 
                 <button
                   type="button"
+                  disabled={!canEnterShadowing}
                   onClick={() => {
+                    if (!canEnterShadowing) return;
                     setActiveTab('learn');
                     setLearnStage('shadowing');
                   }}
-                  className="w-full p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E6E0D4] hover:border-[#B8621B] text-left flex items-center justify-between transition-colors cursor-pointer"
+                  className={`w-full p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E6E0D4] text-left flex items-center justify-between transition-colors ${
+                    canEnterShadowing
+                      ? 'hover:border-[#B8621B] cursor-pointer'
+                      : 'opacity-60 cursor-not-allowed'
+                  }`}
                 >
                   <div>
                     <div className="text-sm font-semibold text-[#1F1D1A]">
                       새 영상 섀도잉 (Day {currentEpisode.dayNumber})
                     </div>
                     <div className="text-xs text-[#5C564D] mt-0.5">
-                      {episodeDoneCount} / {currentEpisode.sentences.length} 문장 완료
+                      {canEnterShadowing
+                        ? `${episodeDoneCount} / ${currentEpisode.sentences.length} 문장 완료`
+                        : '관문 테스트 완료 후 열립니다'}
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-[#847C70]" />
+                  {canEnterShadowing ? (
+                    <ArrowRight className="w-4 h-4 text-[#847C70]" />
+                  ) : (
+                    <Lock className="w-4 h-4 text-[#847C70]" />
+                  )}
                 </button>
 
                 <button
                   type="button"
+                  disabled={!canEnterShadowing}
                   onClick={() => {
+                    if (!canEnterShadowing) return;
                     setActiveTab('learn');
                     setLearnStage('review');
                   }}
-                  className="w-full p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E6E0D4] hover:border-[#B8621B] text-left flex items-center justify-between transition-colors cursor-pointer"
+                  className={`w-full p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E6E0D4] text-left flex items-center justify-between transition-colors ${
+                    canEnterShadowing
+                      ? 'hover:border-[#B8621B] cursor-pointer'
+                      : 'opacity-60 cursor-not-allowed'
+                  }`}
                 >
                   <div>
                     <div className="text-sm font-semibold text-[#1F1D1A]">
                       오늘 예정된 복습 (말하기)
                     </div>
                     <div className="text-xs text-[#5C564D] mt-0.5">
-                      {dueReviews.length > 0
+                      {!canEnterShadowing
+                        ? '관문 테스트 완료 후 열립니다'
+                        : dueReviews.length > 0
                         ? `오늘 복습할 문장 ${dueReviews.length}개`
                         : '오늘 예정된 복습이 없어요'}
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-[#847C70]" />
+                  {canEnterShadowing ? (
+                    <ArrowRight className="w-4 h-4 text-[#847C70]" />
+                  ) : (
+                    <Lock className="w-4 h-4 text-[#847C70]" />
+                  )}
                 </button>
               </div>
             </div>

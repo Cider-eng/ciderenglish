@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Volume2, CheckCircle2, ArrowRight, RotateCw, Ear } from 'lucide-react';
+import { Volume2, CheckCircle2, XCircle, ArrowRight, RotateCw, Ear } from 'lucide-react';
 import { IPA_ITEMS } from '../data/ipaData';
 import { IpaCategory, IpaItem } from '../types/app';
 import { speakEnglish } from '../utils/speech';
@@ -92,23 +92,24 @@ export const IpaGate: React.FC<IpaGateProps> = ({
   const handleAnswerChoice = (choice: IpaItem) => {
     if (selectedChoiceId !== null || sessionTestTaken) return;
     setSelectedChoiceId(choice.id);
+  };
 
-    const isCorrect = choice.id === currentQuestion.target.id;
+  const handleNextQuestion = () => {
+    if (selectedChoiceId === null || sessionTestTaken) return;
+    const isCorrect = selectedChoiceId === currentQuestion.target.id;
     const nextCorrect = [...answersCorrect, isCorrect];
 
-    window.setTimeout(() => {
-      if (currentQIndex < questions.length - 1) {
-        setAnswersCorrect(nextCorrect);
-        setCurrentQIndex((prev) => prev + 1);
-        setSelectedChoiceId(null);
-      } else {
-        const finalScore = nextCorrect.filter(Boolean).length;
-        const passed = finalScore === 5;
-        onCompleteTest(finalScore, passed);
-        setAnswersCorrect(nextCorrect);
-        setSelectedChoiceId(null);
-      }
-    }, 550);
+    if (currentQIndex < questions.length - 1) {
+      setAnswersCorrect(nextCorrect);
+      setCurrentQIndex((prev) => prev + 1);
+      setSelectedChoiceId(null);
+    } else {
+      const finalScore = nextCorrect.filter(Boolean).length;
+      const passed = finalScore === 5;
+      setAnswersCorrect(nextCorrect);
+      setSelectedChoiceId(null);
+      onCompleteTest(finalScore, passed);
+    }
   };
 
   return (
@@ -147,16 +148,32 @@ export const IpaGate: React.FC<IpaGateProps> = ({
           ))}
         </div>
 
-        {/* Always-accessible CTA to start today's shadowing */}
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={onStartShadowing}
-            className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1F1D1A] hover:bg-[#332F2A] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            오늘의 섀도잉 학습 시작하기
-            <ArrowRight className="w-4 h-4" />
-          </button>
+        {/* Require completing the 5-question gate test before entering shadowing (unless already mastered) */}
+        <div className="pt-2 space-y-2">
+          {ipaMastered || sessionTestTaken ? (
+            <button
+              type="button"
+              onClick={onStartShadowing}
+              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1F1D1A] hover:bg-[#332F2A] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              오늘의 섀도잉 학습 시작하기
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleOpenTestTab}
+                className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                관문 테스트(5문제) 먼저 풀기
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <p className="text-xs text-[#847C70] text-center">
+                관문 테스트 5문제를 마쳐야 오늘의 섀도잉이 열려요. (5/5 통과 못 해도 입장 가능)
+              </p>
+            </>
+          )}
         </div>
       </section>
 
@@ -387,6 +404,8 @@ export const IpaGate: React.FC<IpaGateProps> = ({
                           <div className="text-base font-bold">{choice.exampleWord}</div>
                           <div className="text-[11px] text-[#847C70] mt-0.5">
                             {choice.exampleKo}
+                            {selectedChoiceId !== null && isTarget ? ' · 정답' : ''}
+                            {selectedChoiceId !== null && isPicked && !isTarget ? ' · 오답' : ''}
                           </div>
                         </div>
                       ) : (
@@ -398,6 +417,8 @@ export const IpaGate: React.FC<IpaGateProps> = ({
                               : choice.category === 'vowel'
                               ? '모음'
                               : '이중모음'}
+                            {selectedChoiceId !== null && isTarget ? ' · 정답' : ''}
+                            {selectedChoiceId !== null && isPicked && !isTarget ? ' · 오답' : ''}
                           </div>
                         </div>
                       )}
@@ -405,6 +426,69 @@ export const IpaGate: React.FC<IpaGateProps> = ({
                   );
                 })}
               </div>
+
+              {/* Immediate Per-Question Feedback & Correct Answer */}
+              {selectedChoiceId !== null && (
+                <div
+                  className={`rounded-xl border p-4 space-y-3 ${
+                    selectedChoiceId === currentQuestion.target.id
+                      ? 'bg-[#E9F3EF] border-[#B8D9CD]'
+                      : 'bg-[#F9EFE4] border-[#E8CEB0]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-sm font-bold flex items-center gap-1.5 ${
+                        selectedChoiceId === currentQuestion.target.id
+                          ? 'text-[#256852]'
+                          : 'text-[#9C5114]'
+                      }`}
+                    >
+                      {selectedChoiceId === currentQuestion.target.id ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4" />
+                          정답이에요!
+                        </>
+                      ) : (
+                        <>
+                          <XCircle className="w-4 h-4" />
+                          틀렸어요!
+                        </>
+                      )}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => speakEnglish(currentQuestion.target.exampleWord, 0.85)}
+                      className="min-h-[36px] px-3 py-1 rounded-lg bg-white border border-[#E6E0D4] text-xs font-semibold text-[#1F1D1A] flex items-center gap-1 cursor-pointer"
+                    >
+                      <Volume2 className="w-3.5 h-3.5 text-[#B8621B]" />
+                      정답 듣기
+                    </button>
+                  </div>
+
+                  <div className="text-xs text-[#1F1D1A] space-y-1">
+                    <p>
+                      <span className="font-semibold">정답:</span>{' '}
+                      <span className="font-bold">/{currentQuestion.target.symbol}/</span> ·{' '}
+                      <span className="font-bold">{currentQuestion.target.exampleWord}</span>{' '}
+                      ({currentQuestion.target.exampleKo})
+                    </p>
+                    <p className="text-[#5C564D] leading-relaxed">
+                      {currentQuestion.target.mouthTip}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleNextQuestion}
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1F1D1A] hover:bg-[#332F2A] text-white text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {currentQIndex < questions.length - 1 ? '다음 문제로' : '테스트 결과 보기'}
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

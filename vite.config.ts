@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: '소리영어 섀도잉',
-          short_name: '소리섀도잉',
+          name: 'Cider English',
+          short_name: 'CiderEnglish',
           description: '발음기호 관문부터 시작해 애니메이션 한 편을 따라 말하는 왕초보 영어 섀도잉 PWA',
           theme_color: '#FAF8F5',
           background_color: '#FAF8F5',

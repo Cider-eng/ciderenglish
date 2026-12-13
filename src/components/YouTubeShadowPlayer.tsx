@@ -1,16 +1,24 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Volume2, Play, RotateCcw } from 'lucide-react';
+import { Volume2, Play, RotateCcw, Repeat } from 'lucide-react';
 import { speakEnglish } from '../utils/speech';
 
 interface YTPlayerInstance {
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   playVideo: () => void;
   pauseVideo: () => void;
+  getCurrentTime: () => number;
+  getPlayerState: () => number;
   setPlaybackRate: (rate: number) => void;
   destroy: () => void;
 }
 
 interface YTGlobal {
+  PlayerState?: {
+    ENDED: number;
+    PLAYING: number;
+    PAUSED: number;
+    BUFFERING: number;
+  };
   Player: new (
     elementId: string,
     options: {
@@ -56,11 +64,16 @@ function loadYouTubeAPI(): Promise<void> {
       resolve();
     };
 
-    // Fallback timeout if YouTube API is blocked or offline
     setTimeout(() => resolve(), 3500);
   });
 
   return ytApiLoadingPromise;
+}
+
+function formatSec(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 interface YouTubeShadowPlayerProps {
@@ -78,16 +91,41 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
   startSec,
   endSec,
   veilActive,
-  veilLabel = '가림막 상태 · 재생 버튼을 눌러 소리만 듣고 따라 해보세요',
+  veilLabel = '가림막 상태 · 재생 버튼을 눌러 해당 문장 구간 소리만 들어보세요',
 }) => {
   const playerId = useId().replace(/:/g, '_');
   const playerRef = useRef<YTPlayerInstance | null>(null);
-  const stopTimerRef = useRef<number | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+  const boundsRef = useRef({ startSec, endSec });
+  boundsRef.current = { startSec, endSec };
 
   const [ytReady, setYtReady] = useState(false);
   const [ytFailed, setYtFailed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [hasPlayedOnce, setHasPlayedOnce] = useState(false);
   const [slowMode, setSlowMode] = useState(false);
+
+  const clearSegmentMonitor = () => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  };
+
+  // Stop playback whenever sentence bounds change
+  useEffect(() => {
+    clearSegmentMonitor();
+    setIsPlaying(false);
+    setHasPlayedOnce(false);
+    if (playerRef.current && ytReady && !ytFailed) {
+      try {
+        playerRef.current.pauseVideo();
+        playerRef.current.seekTo(startSec, true);
+      } catch {
+        // ignore
+      }
+    }
+  }, [startSec, endSec, ytReady, ytFailed]);
 
   useEffect(() => {
     let mounted = true;
@@ -115,6 +153,7 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
             modestbranding: 1,
             controls: 1,
             cc_load_policy: 0,
+            start: boundsRef.current.startSec,
           },
           events: {
             onReady: () => {
@@ -122,6 +161,32 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
             },
             onError: () => {
               if (mounted) setYtFailed(true);
+            },
+            onStateChange: (event) => {
+              if (!mounted) return;
+              // 1 = PLAYING, 2 = PAUSED, 0 = ENDED
+              if (event.data === 1) {
+                setIsPlaying(true);
+                clearSegmentMonitor();
+                pollTimerRef.current = window.setInterval(() => {
+                  const p = playerRef.current;
+                  if (!p || typeof p.getCurrentTime !== 'function') return;
+                  const current = p.getCurrentTime();
+                  if (current >= boundsRef.current.endSec) {
+                    clearSegmentMonitor();
+                    try {
+                      p.pauseVideo();
+                      p.seekTo(boundsRef.current.startSec, true);
+                    } catch {
+                      // ignore
+                    }
+                    setIsPlaying(false);
+                  }
+                }, 100);
+              } else if (event.data === 2 || event.data === 0) {
+                clearSegmentMonitor();
+                setIsPlaying(false);
+              }
             },
           },
         });
@@ -132,9 +197,7 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
 
     return () => {
       mounted = false;
-      if (stopTimerRef.current) {
-        window.clearTimeout(stopTimerRef.current);
-      }
+      clearSegmentMonitor();
       if (playerRef.current) {
         try {
           playerRef.current.destroy();
@@ -146,19 +209,12 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
     };
   }, [youtubeId, playerId]);
 
-  const clearStopTimer = () => {
-    if (stopTimerRef.current) {
-      window.clearTimeout(stopTimerRef.current);
-      stopTimerRef.current = null;
-    }
-  };
-
-  const handlePlaySentenceAudio = async (useSlow = slowMode) => {
-    clearStopTimer();
+  const handlePlaySegment = async () => {
+    clearSegmentMonitor();
+    setHasPlayedOnce(true);
     setIsPlaying(true);
-    const rate = useSlow ? 0.78 : 0.94;
+    const rate = slowMode ? 0.78 : 0.94;
 
-    // Speak clear native audio directly when YT isn't available or user needs clear sentence sound
     if (ytFailed || !ytReady || !playerRef.current) {
       await speakEnglish(sentenceText, rate);
       setIsPlaying(false);
@@ -166,20 +222,26 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
     }
 
     try {
-      playerRef.current.setPlaybackRate(useSlow ? 0.75 : 1);
+      playerRef.current.setPlaybackRate(slowMode ? 0.75 : 1);
       playerRef.current.seekTo(startSec, true);
       playerRef.current.playVideo();
 
-      // Also provide reliable SpeechSynthesis fallback if YT is muted/blocked on mobile autoplay
-      const durationMs = Math.max(2500, (endSec - startSec) * 1000 * (useSlow ? 1.25 : 1));
-      stopTimerRef.current = window.setTimeout(() => {
-        try {
-          playerRef.current?.pauseVideo();
-        } catch {
-          // ignore
+      // Monitor currentTime to strictly stop at endSec
+      pollTimerRef.current = window.setInterval(() => {
+        const p = playerRef.current;
+        if (!p || typeof p.getCurrentTime !== 'function') return;
+        const current = p.getCurrentTime();
+        if (current >= endSec) {
+          clearSegmentMonitor();
+          try {
+            p.pauseVideo();
+            p.seekTo(startSec, true);
+          } catch {
+            // ignore
+          }
+          setIsPlaying(false);
         }
-        setIsPlaying(false);
-      }, durationMs);
+      }, 100);
     } catch {
       await speakEnglish(sentenceText, rate);
       setIsPlaying(false);
@@ -187,12 +249,13 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
   };
 
   const handleSpeakClearVoice = async () => {
-    clearStopTimer();
+    clearSegmentMonitor();
     try {
       playerRef.current?.pauseVideo();
     } catch {
       // ignore
     }
+    setHasPlayedOnce(true);
     setIsPlaying(true);
     await speakEnglish(sentenceText, slowMode ? 0.78 : 0.94);
     setIsPlaying(false);
@@ -219,16 +282,23 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
         {/* Opaque Veil Overlay for Step 2, Step 3, and Review */}
         {veilActive && (
           <div className="absolute inset-0 z-10 bg-[#1F1D1A] flex flex-col items-center justify-center p-5 text-center">
+            <p className="font-mono-num text-[11px] font-semibold text-[#FDE6C4] mb-1.5">
+              구간 {formatSec(startSec)} – {formatSec(endSec)}
+            </p>
             <p className="text-xs font-medium text-[#D6CEC2] mb-4 max-w-[260px] leading-relaxed">
               {veilLabel}
             </p>
             <button
               type="button"
-              onClick={() => handleSpeakClearVoice()}
-              className="min-h-[48px] px-6 py-3 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] active:scale-[0.98] text-white font-semibold text-sm flex items-center gap-2.5 transition-all cursor-pointer"
+              onClick={handlePlaySegment}
+              className="min-h-[48px] px-6 py-3 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] active:scale-[0.98] text-white font-semibold text-sm flex items-center gap-2 transition-all cursor-pointer"
             >
-              <Play className="w-4 h-4 fill-current" />
-              {isPlaying ? '재생 중...' : '소리 듣기'}
+              {hasPlayedOnce ? (
+                <Repeat className="w-4 h-4" />
+              ) : (
+                <Play className="w-4 h-4 fill-current" />
+              )}
+              {isPlaying ? '구간 재생 중...' : hasPlayedOnce ? '구간 다시 듣기' : '구간 재생'}
             </button>
           </div>
         )}
@@ -237,16 +307,19 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
       {/* Controls row below player */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {!veilActive && (
-            <button
-              type="button"
-              onClick={() => handlePlaySentenceAudio(slowMode)}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
-            >
+          <button
+            type="button"
+            onClick={handlePlaySegment}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            {hasPlayedOnce ? (
+              <Repeat className="w-4 h-4" />
+            ) : (
               <Play className="w-4 h-4 fill-current" />
-              영상 구간 재생
-            </button>
-          )}
+            )}
+            {hasPlayedOnce ? '구간 다시 듣기' : `구간 재생 (${formatSec(startSec)}–${formatSec(endSec)})`}
+          </button>
+
           <button
             type="button"
             onClick={handleSpeakClearVoice}
