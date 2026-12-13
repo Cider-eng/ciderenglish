@@ -410,7 +410,9 @@ export default function App() {
                             }`}
                           >
                             {isDone && <CheckCircle2 className="w-3.5 h-3.5" />}
-                            Day {ep.dayNumber}
+                            {ep.dayNumber === 1
+                              ? 'Day 1 · 라푼젤'
+                              : `Day ${ep.dayNumber} (임시테스트)`}
                           </button>
                         );
                       })}

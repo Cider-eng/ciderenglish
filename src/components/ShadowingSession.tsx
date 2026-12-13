@@ -47,6 +47,7 @@ export const ShadowingSession: React.FC<ShadowingSessionProps> = ({
   const [showStep2Hint, setShowStep2Hint] = useState(false);
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
   const [step2WrongId, setStep2WrongId] = useState<string | null>(null);
+  const [stopSignal, setStopSignal] = useState(0);
 
   const sentence = episode.sentences[sentenceIdx];
 
@@ -65,6 +66,7 @@ export const ShadowingSession: React.FC<ShadowingSessionProps> = ({
       window.setTimeout(() => {
         setSelectedChoiceId(null);
         setShowStep2Hint(false);
+        setStopSignal((n) => n + 1);
         setStep(3);
       }, 650);
     } else {
@@ -206,6 +208,7 @@ export const ShadowingSession: React.FC<ShadowingSessionProps> = ({
           startSec={sentence.startSec}
           endSec={sentence.endSec}
           veilActive={step !== 1}
+          stopSignal={stopSignal}
           veilLabel={
             step === 2
               ? '가림막 상태 · 재생 버튼을 눌러 소리만 듣고 뜻을 맞혀보세요'
@@ -230,7 +233,10 @@ export const ShadowingSession: React.FC<ShadowingSessionProps> = ({
 
             <button
               type="button"
-              onClick={() => setStep(2)}
+              onClick={() => {
+                setStopSignal((n) => n + 1);
+                setStep(2);
+              }}
               className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1F1D1A] hover:bg-[#332F2A] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               충분히 들었어요 · 2단계 뜻 테스트
@@ -309,6 +315,7 @@ export const ShadowingSession: React.FC<ShadowingSessionProps> = ({
 
             <SpeakingTester
               sentence={sentence}
+              onBeforeStartMic={() => setStopSignal((n) => n + 1)}
               onPass={handleCompleteStep3}
               passLabel={
                 sentenceIdx < episode.sentences.length - 1

@@ -83,6 +83,7 @@ interface YouTubeShadowPlayerProps {
   endSec: number;
   veilActive: boolean;
   veilLabel?: string;
+  stopSignal?: number;
 }
 
 export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
@@ -92,6 +93,7 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
   endSec,
   veilActive,
   veilLabel = '가림막 상태 · 재생 버튼을 눌러 해당 문장 구간 소리만 들어보세요',
+  stopSignal = 0,
 }) => {
   const playerId = useId().replace(/:/g, '_');
   const playerRef = useRef<YTPlayerInstance | null>(null);
@@ -112,14 +114,38 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
     }
   };
 
-  // Stop playback whenever sentence bounds change
-  useEffect(() => {
+  const stopAllPlayback = () => {
     clearSegmentMonitor();
     setIsPlaying(false);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    if (playerRef.current) {
+      try {
+        playerRef.current.pauseVideo();
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  // Stop playback whenever parent issues a stopSignal (step transition or mic opened)
+  useEffect(() => {
+    if (stopSignal > 0) {
+      stopAllPlayback();
+    }
+  }, [stopSignal]);
+
+  // Stop playback whenever sentence bounds change
+  useEffect(() => {
+    stopAllPlayback();
     setHasPlayedOnce(false);
     if (playerRef.current && ytReady && !ytFailed) {
       try {
-        playerRef.current.pauseVideo();
         playerRef.current.seekTo(startSec, true);
       } catch {
         // ignore
@@ -210,6 +236,11 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
   }, [youtubeId, playerId]);
 
   const handlePlaySegment = async () => {
+    if (isPlaying) {
+      stopAllPlayback();
+      return;
+    }
+
     clearSegmentMonitor();
     setHasPlayedOnce(true);
     setIsPlaying(true);
@@ -235,7 +266,7 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
           clearSegmentMonitor();
           try {
             p.pauseVideo();
-            p.seekTo(startSec, true);
+            p.seekTo(boundsRef.current.startSec, true);
           } catch {
             // ignore
           }
@@ -249,12 +280,7 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
   };
 
   const handleSpeakClearVoice = async () => {
-    clearSegmentMonitor();
-    try {
-      playerRef.current?.pauseVideo();
-    } catch {
-      // ignore
-    }
+    stopAllPlayback();
     setHasPlayedOnce(true);
     setIsPlaying(true);
     await speakEnglish(sentenceText, slowMode ? 0.78 : 0.94);
@@ -291,14 +317,25 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
             <button
               type="button"
               onClick={handlePlaySegment}
-              className="min-h-[48px] px-6 py-3 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] active:scale-[0.98] text-white font-semibold text-sm flex items-center gap-2 transition-all cursor-pointer"
+              className={`min-h-[48px] px-6 py-3 rounded-xl active:scale-[0.98] text-white font-semibold text-sm flex items-center gap-2 transition-all cursor-pointer ${
+                isPlaying
+                  ? 'bg-[#3A352E] hover:bg-[#4B453C] border border-[#6E6558]'
+                  : 'bg-[#B8621B] hover:bg-[#9C5114]'
+              }`}
             >
-              {hasPlayedOnce ? (
-                <Repeat className="w-4 h-4" />
+              {isPlaying ? (
+                '구간 멈추기'
+              ) : hasPlayedOnce ? (
+                <>
+                  <Repeat className="w-4 h-4" />
+                  구간 다시 듣기
+                </>
               ) : (
-                <Play className="w-4 h-4 fill-current" />
+                <>
+                  <Play className="w-4 h-4 fill-current" />
+                  구간 재생
+                </>
               )}
-              {isPlaying ? '구간 재생 중...' : hasPlayedOnce ? '구간 다시 듣기' : '구간 재생'}
             </button>
           </div>
         )}
@@ -310,14 +347,25 @@ export const YouTubeShadowPlayer: React.FC<YouTubeShadowPlayerProps> = ({
           <button
             type="button"
             onClick={handlePlaySegment}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-white text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+              isPlaying
+                ? 'bg-[#1F1D1A] hover:bg-[#332F2A]'
+                : 'bg-[#B8621B] hover:bg-[#9C5114]'
+            }`}
           >
-            {hasPlayedOnce ? (
-              <Repeat className="w-4 h-4" />
+            {isPlaying ? (
+              '구간 멈추기'
+            ) : hasPlayedOnce ? (
+              <>
+                <Repeat className="w-4 h-4" />
+                구간 다시 듣기
+              </>
             ) : (
-              <Play className="w-4 h-4 fill-current" />
+              <>
+                <Play className="w-4 h-4 fill-current" />
+                {`구간 재생 (${formatSec(startSec)}–${formatSec(endSec)})`}
+              </>
             )}
-            {hasPlayedOnce ? '구간 다시 듣기' : `구간 재생 (${formatSec(startSec)}–${formatSec(endSec)})`}
           </button>
 
           <button

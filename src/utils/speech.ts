@@ -51,8 +51,12 @@ const CONTRACTION_MAP: Record<string, string> = {
   "you're": 'you are',
   "we're": 'we are',
   "they're": 'they are',
+  "he's": 'he is',
+  "she's": 'she is',
   "it's": 'it is',
   "that's": 'that is',
+  "what's": 'what is',
+  "who's": 'who is',
   "there's": 'there is',
   "let's": 'let us',
   "don't": 'do not',
@@ -63,6 +67,9 @@ const CONTRACTION_MAP: Record<string, string> = {
   "i'll": 'i will',
   "we'll": 'we will',
   "you'll": 'you will',
+  "i've": 'i have',
+  "you've": 'you have',
+  "we've": 'we have',
 };
 
 function normalizeWords(input: string): string[] {

@@ -51,6 +51,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
   const [completedCount, setCompletedCount] = useState(0);
   const [postponedCount, setPostponedCount] = useState(0);
   const [failNotice, setFailNotice] = useState<string | null>(null);
+  const [stopSignal, setStopSignal] = useState(0);
 
   const currentItem = queue[0];
 
@@ -150,6 +151,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
           startSec={currentItem.sentence.startSec}
           endSec={currentItem.sentence.endSec}
           veilActive={true}
+          stopSignal={stopSignal}
           veilLabel="복습 가림막 · 소리 듣기를 눌러 영어로 따라 말해보세요"
         />
 
@@ -178,6 +180,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = ({
 
         <SpeakingTester
           sentence={currentItem.sentence}
+          onBeforeStartMic={() => setStopSignal((n) => n + 1)}
           onPass={handlePassCurrent}
           onFailAttempt={handleFailCurrentAttempt}
           passLabel={
