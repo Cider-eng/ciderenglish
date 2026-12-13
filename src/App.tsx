@@ -34,9 +34,8 @@ export default function App() {
     loadUserState().ipaMastered ? 'shadowing' : 'ipa-gate'
   );
 
-  // Per-visit IPA test lock (1 test attempt per app entry)
+  // Require completing at least one IPA test per visit until IPA is mastered
   const [sessionTestTaken, setSessionTestTaken] = useState(false);
-  const [sessionTestScore, setSessionTestScore] = useState<number | null>(null);
 
   // Episode selector (defaults to today's next uncompleted episode)
   const [episodeIndex, setEpisodeIndex] = useState<number>(() =>
@@ -73,9 +72,8 @@ export default function App() {
     });
   };
 
-  const handleCompleteIpaTest = (score: number, passed: boolean) => {
+  const handleCompleteIpaTest = (_score: number, passed: boolean) => {
     setSessionTestTaken(true);
-    setSessionTestScore(score);
 
     if (passed) {
       setUserState((prev) => {
@@ -383,7 +381,6 @@ export default function App() {
                     ipaPassCount={userState.ipaPassCount}
                     ipaMastered={userState.ipaMastered}
                     sessionTestTaken={sessionTestTaken}
-                    sessionTestScore={sessionTestScore}
                     onCompleteTest={handleCompleteIpaTest}
                     onStartShadowing={() => setLearnStage('shadowing')}
                   />
@@ -447,7 +444,6 @@ export default function App() {
                 ipaPassCount={userState.ipaPassCount}
                 ipaMastered={userState.ipaMastered}
                 sessionTestTaken={sessionTestTaken}
-                sessionTestScore={sessionTestScore}
                 onCompleteTest={handleCompleteIpaTest}
                 onStartShadowing={() => {
                   setActiveTab('learn');

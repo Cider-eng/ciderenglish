@@ -8,7 +8,6 @@ interface IpaGateProps {
   ipaPassCount: number;
   ipaMastered: boolean;
   sessionTestTaken: boolean;
-  sessionTestScore: number | null;
   onCompleteTest: (score: number, passed: boolean) => void;
   onStartShadowing: () => void;
 }
@@ -54,7 +53,6 @@ export const IpaGate: React.FC<IpaGateProps> = ({
   ipaPassCount,
   ipaMastered,
   sessionTestTaken,
-  sessionTestScore,
   onCompleteTest,
   onStartShadowing,
 }) => {
@@ -62,11 +60,12 @@ export const IpaGate: React.FC<IpaGateProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<'all' | IpaCategory>('all');
   const [selectedIpa, setSelectedIpa] = useState<IpaItem>(IPA_ITEMS[0]);
 
-  // Quiz state (generated fresh once per test entry)
+  // Quiz state (retakeable freely)
   const [questions, setQuestions] = useState<TestQuestion[]>(() => generateIpaQuiz());
   const [currentQIndex, setCurrentQIndex] = useState(0);
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
   const [answersCorrect, setAnswersCorrect] = useState<boolean[]>([]);
+  const [quizResult, setQuizResult] = useState<{ score: number; passed: boolean } | null>(null);
 
   const filteredItems = useMemo(() => {
     if (categoryFilter === 'all') return IPA_ITEMS;
@@ -80,8 +79,16 @@ export const IpaGate: React.FC<IpaGateProps> = ({
     speakEnglish(item.exampleWord, 0.85);
   };
 
+  const handleRetakeTest = () => {
+    setQuestions(generateIpaQuiz());
+    setCurrentQIndex(0);
+    setSelectedChoiceId(null);
+    setAnswersCorrect([]);
+    setQuizResult(null);
+  };
+
   const handleOpenTestTab = () => {
-    if (!sessionTestTaken && answersCorrect.length === 0 && currentQIndex === 0) {
+    if (quizResult === null && answersCorrect.length === 0 && currentQIndex === 0) {
       setQuestions(generateIpaQuiz());
     }
     setActiveTab('test');
@@ -90,12 +97,12 @@ export const IpaGate: React.FC<IpaGateProps> = ({
   const currentQuestion = questions[currentQIndex];
 
   const handleAnswerChoice = (choice: IpaItem) => {
-    if (selectedChoiceId !== null || sessionTestTaken) return;
+    if (selectedChoiceId !== null || quizResult !== null) return;
     setSelectedChoiceId(choice.id);
   };
 
   const handleNextQuestion = () => {
-    if (selectedChoiceId === null || sessionTestTaken) return;
+    if (selectedChoiceId === null || quizResult !== null) return;
     const isCorrect = selectedChoiceId === currentQuestion.target.id;
     const nextCorrect = [...answersCorrect, isCorrect];
 
@@ -108,6 +115,7 @@ export const IpaGate: React.FC<IpaGateProps> = ({
       const passed = finalScore === 5;
       setAnswersCorrect(nextCorrect);
       setSelectedChoiceId(null);
+      setQuizResult({ score: finalScore, passed });
       onCompleteTest(finalScore, passed);
     }
   };
@@ -296,16 +304,16 @@ export const IpaGate: React.FC<IpaGateProps> = ({
       {/* TEST TAB */}
       {activeTab === 'test' && (
         <div className="bg-white rounded-2xl border border-[#E6E0D4] p-5 space-y-4">
-          {sessionTestTaken ? (
+          {quizResult !== null ? (
             <div className="text-center py-4 space-y-3">
               <div
                 className={`w-12 h-12 rounded-full mx-auto flex items-center justify-center ${
-                  sessionTestScore === 5
+                  quizResult.score === 5
                     ? 'bg-[#E9F3EF] text-[#256852]'
                     : 'bg-[#F9EFE4] text-[#9C5114]'
                 }`}
               >
-                {sessionTestScore === 5 ? (
+                {quizResult.score === 5 ? (
                   <CheckCircle2 className="w-6 h-6" />
                 ) : (
                   <RotateCw className="w-5 h-5" />
@@ -313,28 +321,38 @@ export const IpaGate: React.FC<IpaGateProps> = ({
               </div>
               <div>
                 <h2 className="text-lg font-bold text-[#1F1D1A]">
-                  이번 접속 테스트 결과: {sessionTestScore ?? 0} / 5점
+                  테스트 결과: {quizResult.score} / 5점
                 </h2>
                 <p className="text-sm text-[#5C564D] mt-1.5 leading-relaxed">
-                  {sessionTestScore === 5
+                  {quizResult.score === 5
                     ? ipaMastered
                       ? '누적 3회를 모두 통과해 발음기호를 마스터했어요! 다음부터는 바로 오늘의 학습으로 시작합니다.'
                       : `5문제 만점으로 통과했어요! 마스터까지 ${remainingPasses}회 남았습니다.`
-                    : '5문제 만점(5/5)을 받아야 통과로 인정돼요. 테스트는 앱 입장당 1회만 볼 수 있으며, 지금 바로 오늘의 섀도잉 학습을 시작할 수 있어요.'}
+                    : '5문제 만점(5/5)을 받아야 통과로 인정돼요. 다시 테스트를 풀거나, 바로 오늘의 섀도잉 학습을 시작할 수 있어요.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onStartShadowing}
-                className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] text-white text-sm font-semibold transition-colors cursor-pointer"
-              >
-                오늘의 섀도잉 학습으로 이동
-              </button>
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={onStartShadowing}
+                  className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#B8621B] hover:bg-[#9C5114] text-white text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  오늘의 섀도잉 학습으로 이동
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRetakeTest}
+                  className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FAF8F5] hover:bg-[#EFEAE0] border border-[#E6E0D4] text-[#1F1D1A] text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <RotateCw className="w-4 h-4" />
+                  다시 테스트 풀기
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between text-xs text-[#847C70]">
-                <span>5/5 만점 통과 · 앱 입장당 1회 응시</span>
+                <span>5/5 만점 시 통과 인정</span>
                 <span className="font-mono-num font-semibold text-[#1F1D1A]">
                   문제 {currentQIndex + 1} / 5
                 </span>
