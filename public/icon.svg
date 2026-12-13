@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#B8621B"/>
+  <rect x="36" y="36" width="440" height="440" rx="86" fill="none" stroke="#FAF8F5" stroke-opacity="0.22" stroke-width="4"/>
+  <!-- Phonetic slash & stress mark motif -->
+  <path d="M168 352L218 160" stroke="#FAF8F5" stroke-width="26" stroke-linecap="round"/>
+  <path d="M312 160L294 224" stroke="#FDE6C4" stroke-width="26" stroke-linecap="round"/>
+  <!-- Sound wave arcs -->
+  <path d="M276 286C296 270 306 244 298 218" fill="none" stroke="#FAF8F5" stroke-width="22" stroke-linecap="round"/>
+  <path d="M318 326C354 296 368 248 352 198" fill="none" stroke="#FAF8F5" stroke-width="22" stroke-linecap="round" stroke-opacity="0.85"/>
+  <circle cx="242" cy="316" r="18" fill="#FDE6C4"/>
+</svg>

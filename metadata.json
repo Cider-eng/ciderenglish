@@ -1,0 +1,6 @@
+{
+  "name": "소리영어 섀도잉",
+  "description": "발음기호 관문부터 시작해 애니메이션 한 편을 따라 말하는 왕초보 영어 섀도잉 PWA",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
